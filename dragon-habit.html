@@ -77,7 +77,13 @@ function saveState() {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-function toKey(d) { return d.toISOString().slice(0,10); }
+// Use local date to avoid UTC timezone shift (critical for Japan JST UTC+9)
+function toKey(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth()+1).padStart(2,'0');
+  const day = String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
 function todayKey() { return toKey(new Date()); }
 function getWeekDates(offset) {
   const anchor = new Date();
