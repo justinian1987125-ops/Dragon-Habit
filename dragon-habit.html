@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dragon Habit">
+<title>Dragon Habit</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+body{background:#090912;color:#eee;font-family:'Hiragino Sans','Yu Gothic',sans-serif;max-width:430px;margin:0 auto;min-height:100vh;padding-bottom:80px;}
+button{cursor:pointer;font-family:inherit;}
+input,select,textarea{font-family:inherit;}
+select option{background:#1a1a30;}
+::-webkit-scrollbar{width:0;}
+@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@keyframes breathe{0%,100%{opacity:0.6;transform:scale(0.97)}50%{opacity:1;transform:scale(1.02)}}
+@keyframes up{from{transform:translateY(14px);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes toast-in{from{transform:translateX(-50%) translateY(10px);opacity:0}to{transform:translateX(-50%) translateY(0);opacity:1}}
+.tab-content{padding:0 13px;animation:up 0.2s ease;}
+.card{background:#ffffff09;border-radius:16px;padding:15px 14px;border:1px solid #ffffff0c;margin-bottom:12px;}
+.inp{background:#ffffff0d;border:1px solid #ffffff18;border-radius:10px;padding:9px 12px;color:#eee;font-size:13px;outline:none;width:100%;}
+.btn-primary{padding:11px 0;border-radius:12px;border:none;background:linear-gradient(135deg,#5ba85a,#7ec8a0);color:#fff;font-weight:700;font-size:13px;cursor:pointer;width:100%;}
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script>
+// ─── Data ─────────────────────────────────────────────────────────────────────
+const STORAGE_KEY = 'dragon_habit_v1';
+
+const EVOLUTION_TREE = {
+  egg:{id:'egg',name:'タマゴ',emoji:'🥚',color:'#8ecae6',minPts:0,nextIds:['hatchling'],parts:[],desc:'まだ眠っている…',flavor:'固い殻の中で、何かがゆっくりと目覚めようとしている。'},
+  hatchling:{id:'hatchling',name:'チビドラゴン',emoji:'🐣',color:'#a8d8a8',minPts:60,nextIds:['dragon'],parts:['🦷 小さな牙が生えた'],desc:'殻を破り、目を開けた',flavor:'まだ小さいが、その目には炎の欠片が宿っている。'},
+  dragon:{id:'dragon',name:'ドラゴン',emoji:'🐲',color:'#5ba85a',minPts:160,nextIds:['fire_dragon','storm_dragon'],parts:['🦷 牙が鋭くなった','🦴 骨格が強化された','🔴 赤い鱗が輝き始めた'],desc:'二つの道が現れた…',flavor:'炎の道か、嵐の道か。どちらを選ぶかは、お前の習慣が決める。',isBranch:true},
+  fire_dragon:{id:'fire_dragon',name:'炎のドラゴン',emoji:'🔥🐉',color:'#e8793a',minPts:300,nextIds:['inferno_dragon'],branchLabel:'POWER路線',branchDesc:'筋トレ・断食を継続すると解放',parts:['🔥 口から炎が出るようになった','🦷 牙が火炎色に染まった','💪 前肢の筋肉が膨れ上がった'],desc:'炎を纏った力の化身',flavor:'一歩踏み出すたびに地面が焦げる。その体から漏れ出す熱は、鍛え続けた証だ。',path:'power'},
+  storm_dragon:{id:'storm_dragon',name:'嵐のドラゴン',emoji:'🌩️🐉',color:'#5b8de8',minPts:300,nextIds:['celestial_dragon'],branchLabel:'WISDOM路線',branchDesc:'勉強・サウナを継続すると解放',parts:['⚡ 体から静電気が走るようになった','🌀 羽に風の紋様が刻まれた','👁️ 第三の目が開き始めた'],desc:'嵐を操る知の化身',flavor:'その翼が広がるとき、雲が割れ、雷が踊る。精神の鍛錬が体に宿った。',path:'wisdom'},
+  inferno_dragon:{id:'inferno_dragon',name:'業火のドラゴン',emoji:'💥🐉',color:'#c0392b',minPts:500,nextIds:['legend'],parts:['🔥 全身が炎に包まれた','🦌 額に灼熱の角が生えた','⚔️ 爪が溶岩色に輝く'],desc:'破壊と再生の化身',flavor:'その咆哮だけで山が割れる。完全に鍛え上げられた肉体が、龍の形をとった。',path:'power'},
+  celestial_dragon:{id:'celestial_dragon',name:'天上のドラゴン',emoji:'🌟🐉',color:'#9b59b6',minPts:500,nextIds:['legend'],parts:['✨ 体が星光を纏った','🌙 月光の角が生えた','🪶 七色の羽根が揃った'],desc:'天地を超越した知の化身',flavor:'その存在だけで空気が澄む。魂の鍛錬が、龍を神の領域へ押し上げた。',path:'wisdom'},
+  legend:{id:'legend',name:'伝説のドラゴン',emoji:'⚡🌟🐉',color:'#f0c040',minPts:700,nextIds:[],parts:['👑 黄金の王冠が現れた','🌈 虹色の鱗が全身を覆った','✨ 次世代への扉が開いた'],desc:'伝説、ここに極まれり',flavor:'お前はついに、人間の意志が龍を超える瞬間を証明した。',path:'both'},
+};
+
+const DEFAULT_HABITS = [
+  {id:'no_alcohol',name:'休肝日',icon:'🍺',type:'daily',goodPts:10,badPts:-15,bonusPts:0,cheatDows:[5,6],goodLabel:'飲まなかった',badLabel:'飲んだ',note:'金・土はチートデイ'},
+  {id:'gym',name:'筋トレ',icon:'💪',type:'weekly',targetCount:3,goodPts:10,badPts:-8,bonusPts:5,cheatDows:[],goodLabel:'やった',badLabel:'',note:'週3回目標'},
+  {id:'protein',name:'タンパク質',icon:'🥩',type:'daily',goodPts:5,badPts:-5,bonusPts:0,cheatDows:[5,6],goodLabel:'摂った',badLabel:'摂れなかった',note:'金・土はチートデイ'},
+  {id:'fasting',name:'16h断食',icon:'⏱',type:'daily',goodPts:8,badPts:-8,bonusPts:0,cheatDows:[5,6],goodLabel:'守った',badLabel:'破った',note:'金・土はチートデイ'},
+  {id:'study',name:'勉強・読書',icon:'📚',type:'weekly',targetCount:3,goodPts:7,badPts:-7,bonusPts:3,cheatDows:[],goodLabel:'やった',badLabel:'',note:'週3回'},
+  {id:'sauna',name:'サウナ',icon:'🧖',type:'weekly',targetCount:1,goodPts:5,badPts:0,bonusPts:3,cheatDows:[],goodLabel:'行った',badLabel:'',note:'週1回以上'},
+];
+
+const DAY_LABELS = ['日','月','火','水','木','金','土'];
+
+// ─── State ────────────────────────────────────────────────────────────────────
+function defaultState() {
+  return {score:0,streak:0,lastDay:null,generation:1,stageId:'egg',chosenPath:null,
+    habits:DEFAULT_HABITS,habitOrder:DEFAULT_HABITS.map(h=>h.id),logs:{},weights:[]};
+}
+
+let STATE = defaultState();
+
+function loadState() {
+  try {
+    const r = localStorage.getItem(STORAGE_KEY);
+    if (r) {
+      const s = JSON.parse(r);
+      STATE = {...defaultState(), ...s, habitOrder: s.habitOrder || s.habits?.map(h=>h.id) || DEFAULT_HABITS.map(h=>h.id)};
+    }
+  } catch(e) { console.error(e); }
+}
+
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE)); } catch(e) { console.error(e); }
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function toKey(d) { return d.toISOString().slice(0,10); }
+function todayKey() { return toKey(new Date()); }
+function getWeekDates(offset) {
+  const anchor = new Date();
+  anchor.setDate(anchor.getDate() + (offset||0)*7);
+  const dow = anchor.getDay();
+  const mon = new Date(anchor);
+  mon.setDate(anchor.getDate() - (dow===0?6:dow-1));
+  return Array.from({length:7},(_,i)=>{ const d=new Date(mon); d.setDate(mon.getDate()+i); return d; });
+}
+function getStageById(id) { return EVOLUTION_TREE[id] || EVOLUTION_TREE.egg; }
+function getNextStages(currentId, chosenPath) {
+  const cur = EVOLUTION_TREE[currentId];
+  if (!cur) return [];
+  return cur.nextIds.map(id=>EVOLUTION_TREE[id]).filter(s=>{
+    if (!s) return false;
+    if (s.path && s.path!=='both' && chosenPath && s.path!==chosenPath) return false;
+    return true;
+  });
+}
+function isCheat(habit, dateObj) { return (habit.cheatDows||[]).includes(dateObj.getDay()); }
+function weekStats(habit, weekDates) {
+  const done = weekDates.filter(d=>STATE.logs[toKey(d)]?.[habit.id]===true).length;
+  return {done, target:habit.targetCount||1};
+}
+
+// ─── App state ────────────────────────────────────────────────────────────────
+let currentTab = 'pet';
+let weekOffset = 0;
+let editingHabit = null; // null | 'new' | habit object
+let showBranchModal = false;
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+let toastTimer = null;
+function showToast(msg, color) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.background = color || '#5ba85a';
+  el.style.display = 'block';
+  el.style.animation = 'toast-in 0.2s ease';
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>{ el.style.display='none'; }, 2200);
+}
+
+// ─── Render ───────────────────────────────────────────────────────────────────
+function render() {
+  document.getElementById('app').innerHTML = `
+    ${renderHeader()}
+    <div class="tab-content">${renderTab()}</div>
+    ${renderNavBar()}
+    ${renderToast()}
+    ${editingHabit !== null ? renderHabitEditor() : ''}
+    ${showBranchModal ? renderBranchModal() : ''}
+  `;
+  bindEvents();
+}
+
+function renderHeader() {
+  const stage = getStageById(STATE.stageId);
+  return `<div style="padding:17px 18px 11px;position:sticky;top:0;z-index:20;background:linear-gradient(180deg,#090912 65%,transparent)">
+    <div style="font-size:16px;font-weight:900;letter-spacing:3px;color:#eee">DRAGON HABIT</div>
+    <div style="font-size:9px;color:#383848;letter-spacing:1px">第${STATE.generation}世代 · ${stage.name} · ${STATE.score}pt · ${STATE.streak}日連続</div>
+  </div>`;
+}
+
+function renderNavBar() {
+  const tabs = [{id:'pet',icon:'🐉',label:'ドラゴン'},{id:'week',icon:'📅',label:'今週'},{id:'weight',icon:'⚖️',label:'体重'},{id:'settings',icon:'⚙️',label:'設定'}];
+  return `<div style="position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;background:#0c0c18;border-top:1px solid #ffffff0c;display:flex;padding:7px 0 max(16px, env(safe-area-inset-bottom));z-index:30">
+    ${tabs.map(t=>`<button onclick="setTab('${t.id}')" style="flex:1;background:none;border:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;opacity:${currentTab===t.id?1:0.3};transition:opacity 0.15s">
+      <span style="font-size:18px">${t.icon}</span>
+      <span style="font-size:9px;color:${currentTab===t.id?'#7ec8a0':'#666'};font-weight:${currentTab===t.id?800:400}">${t.label}</span>
+    </button>`).join('')}
+  </div>`;
+}
+
+function renderToast() {
+  return `<div id="toast" style="display:none;position:fixed;bottom:88px;left:50%;transform:translateX(-50%);color:#fff;padding:9px 22px;border-radius:20px;font-size:13px;font-weight:700;box-shadow:0 4px 24px #00000066;z-index:400;white-space:nowrap;pointer-events:none"></div>`;
+}
+
+function renderTab() {
+  if (currentTab==='pet') return renderPetTab();
+  if (currentTab==='week') return renderWeekTab();
+  if (currentTab==='weight') return renderWeightTab();
+  if (currentTab==='settings') return renderSettingsTab();
+  return '';
+}
+
+// ─── Pet Tab ──────────────────────────────────────────────────────────────────
+function renderPetTab() {
+  const {score,stageId,chosenPath,streak,generation,habits,logs} = STATE;
+  const stage = getStageById(stageId);
+  const nextStages = getNextStages(stageId, chosenPath);
+  const nextUnlocked = nextStages.filter(s=>score>=s.minPts);
+  const nextPending = nextStages.filter(s=>score<s.minPts);
+  const nextTarget = nextPending[0] || nextUnlocked[0];
+  const pct = nextTarget ? Math.min(100,((score-stage.minPts)/(nextTarget.minPts-stage.minPts))*100) : 100;
+
+  // Mood
+  const today = todayKey();
+  const tl = logs[today]||{};
+  const todayDate = new Date();
+  let bad=0,good=0;
+  for (const h of habits) {
+    if (h.type==='daily') {
+      if (tl[h.id]===true) good++;
+      if (tl[h.id]===false && !isCheat(h,todayDate)) bad++;
+    }
+  }
+  const mood = bad>=3?'angry':bad>=1?'sad':good>=4?'happy':good>=1?'neutral':'sleeping';
+  const moodMsg = {happy:'絶好調！俺もお前も最強だ！',neutral:'まあまあだな。もう少し頑張れ。',sad:'今日は元気がない…ちゃんとやれよ。',angry:'サボりすぎだろ！俺が弱くなるだろうが！',sleeping:'今日のチェックインを待ってるぞ…'}[mood];
+  const moodColor = {happy:'#5ba85a',neutral:'#7ec8a0',sad:'#e8a838',angry:'#e74c3c',sleeping:'#555'}[mood];
+  const petAnim = mood==='happy'?'animation:bounce 1.2s infinite':mood==='sleeping'?'animation:breathe 3s infinite':'';
+  const petFilter = mood==='angry'?'filter:saturate(2)':mood==='sad'?'filter:grayscale(0.5) brightness(0.8)':'';
+
+  let html = `<div style="background:linear-gradient(140deg,#0e0e1c,#181830,#131325);border-radius:24px;padding:26px 20px;text-align:center;border:1.5px solid ${stage.color}44;box-shadow:0 0 60px ${stage.color}16;position:relative;overflow:hidden;margin-bottom:14px">
+    <div style="position:absolute;top:0;left:0;right:0;bottom:0;background:radial-gradient(ellipse at 50% 10%,${stage.color}1a 0%,transparent 55%);pointer-events:none"></div>
+    <div style="font-size:10px;color:#444;letter-spacing:3px;margin-bottom:2px">第${generation}世代</div>
+    <div style="font-size:13px;color:${stage.color};font-weight:900;letter-spacing:2px;margin-bottom:6px">${stage.name}</div>
+    <div style="font-size:10px;color:#555;font-style:italic;margin-bottom:14px">${stage.desc}</div>
+    <div style="font-size:72px;line-height:1;margin-bottom:10px;display:inline-block;${petAnim};${petFilter}">${stage.emoji}</div>
+    <div style="font-size:12px;color:${moodColor};font-style:italic;margin-bottom:16px;min-height:18px">「${moodMsg}」</div>
+    ${stage.parts.length>0?`<div style="margin-bottom:14px">${stage.parts.map(p=>`<div style="font-size:10px;color:#7ec8a0;margin-bottom:3px;text-align:left;padding:0 8px">✦ ${p}</div>`).join('')}</div>`:''}
+    <div>
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:#444;margin-bottom:5px">
+        <span style="color:${stage.color};font-weight:700">${score}pt</span>
+        ${nextTarget?`<span>次 <b style="color:${nextTarget.color}">${nextTarget.name}</b> まで <b style="color:#eee">${Math.max(0,nextTarget.minPts-score)}pt</b></span>`:'<span style="color:#f0c040;font-weight:700">🏆 最高段階</span>'}
+      </div>
+      <div style="height:6px;background:#ffffff10;border-radius:3px;overflow:hidden">
+        <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,${stage.color},${stage.color}88);border-radius:3px;transition:width 0.8s ease;box-shadow:0 0 10px ${stage.color}88"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:6px">
+        ${Object.values(EVOLUTION_TREE).filter(s=>!s.path||s.path==='both'||s.path===chosenPath||!chosenPath).slice(0,5).map(st=>`<div style="text-align:center;flex:1;opacity:${score>=st.minPts?1:0.2}">
+          <div style="font-size:12px">${st.emoji.split('')[0]}</div>
+          <div style="font-size:8px;color:${score>=st.minPts?st.color:'#444'}">${st.minPts}</div>
+        </div>`).join('')}
+      </div>
+    </div>
+    <div style="font-size:11px;color:#444;margin-top:8px">🔥 ${streak}日連続</div>
+    ${score>=420?`<button onclick="promptEvolve()" style="margin-top:14px;padding:8px 24px;background:linear-gradient(135deg,${stage.color},#9b59b6);border:none;border-radius:20px;color:#fff;font-weight:700;font-size:11px;letter-spacing:1px">✨ 次世代へ進化</button>`:''}
+  </div>`;
+
+  if (stage.isBranch && !chosenPath) {
+    html += `<div class="card" style="border:1px solid #ffffff22">
+      <div style="font-size:12px;color:#eee;font-weight:700;margin-bottom:4px;text-align:center">⚔️ 進化の分岐点</div>
+      <div style="font-size:11px;color:#888;margin-bottom:14px;text-align:center">どちらの道を歩みますか？</div>
+      <div style="display:flex;gap:10px">
+        <button onclick="choosePath('power')" style="flex:1;padding:12px 8px;border-radius:14px;background:linear-gradient(135deg,#e8793a22,#e8793a11);border:1.5px solid #e8793a66;cursor:pointer;text-align:center">
+          <div style="font-size:26px;margin-bottom:6px">🔥🐉</div>
+          <div style="font-size:11px;color:#e8793a;font-weight:700">POWER路線</div>
+          <div style="font-size:9px;color:#666;margin-top:4px">筋トレ・断食を継続すると解放</div>
+        </button>
+        <button onclick="choosePath('wisdom')" style="flex:1;padding:12px 8px;border-radius:14px;background:linear-gradient(135deg,#5b8de822,#5b8de811);border:1.5px solid #5b8de866;cursor:pointer;text-align:center">
+          <div style="font-size:26px;margin-bottom:6px">🌩️🐉</div>
+          <div style="font-size:11px;color:#5b8de8;font-weight:700">WISDOM路線</div>
+          <div style="font-size:9px;color:#666;margin-top:4px">勉強・サウナを継続すると解放</div>
+        </button>
+      </div>
+    </div>`;
+  }
+
+  if (nextUnlocked.length>0) {
+    html += `<div class="card" style="border:1px solid #f0c04055;background:#f0c04011">
+      <div style="font-size:11px;color:#f0c040;font-weight:700;margin-bottom:10px;text-align:center">✨ 進化できます！</div>
+      ${nextUnlocked.map(ns=>`<button onclick="doEvolve('${ns.id}')" style="width:100%;padding:12px;border-radius:14px;margin-bottom:6px;background:linear-gradient(135deg,${ns.color}33,${ns.color}11);border:1.5px solid ${ns.color}88;cursor:pointer;text-align:left;display:flex;align-items:center;gap:12px">
+        <span style="font-size:34px">${ns.emoji}</span>
+        <div>
+          <div style="font-size:13px;color:${ns.color};font-weight:800">${ns.name}</div>
+          <div style="font-size:10px;color:#aaa;margin-top:2px">${ns.desc}</div>
+          ${ns.parts.slice(0,2).map(p=>`<div style="font-size:9px;color:#7ec8a0;margin-top:2px">✦ ${p}</div>`).join('')}
+        </div>
+      </button>`).join('')}
+    </div>`;
+  }
+
+  if (nextPending.length>0) {
+    html += `<div class="card">
+      <div style="font-size:10px;color:#555;letter-spacing:1px;margin-bottom:10px">次の進化</div>
+      ${nextPending.map(ns=>`<div style="display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px;background:${ns.color}09;border:1px solid ${ns.color}22;margin-bottom:6px;opacity:0.7">
+        <span style="font-size:30px">${ns.emoji}</span>
+        <div style="flex:1">
+          <div style="font-size:12px;color:${ns.color};font-weight:700">${ns.name}</div>
+          <div style="font-size:10px;color:#666">${ns.desc}</div>
+          <div style="height:3px;background:#ffffff10;border-radius:2px;margin-top:6px;overflow:hidden">
+            <div style="height:100%;width:${Math.min(100,((score-stage.minPts)/(ns.minPts-stage.minPts))*100)}%;background:${ns.color};border-radius:2px"></div>
+          </div>
+          <div style="font-size:9px;color:#555;margin-top:3px">あと ${Math.max(0,ns.minPts-score)}pt</div>
+        </div>
+      </div>`).join('')}
+    </div>`;
+  }
+
+  html += `<div class="card" style="text-align:center"><div style="font-size:11px;color:#666;font-style:italic;line-height:1.7">${stage.flavor}</div></div>`;
+  return html;
+}
+
+// ─── Week Tab ─────────────────────────────────────────────────────────────────
+function renderWeekTab() {
+  const weekDates = getWeekDates(weekOffset);
+  const today = todayKey();
+  const habitOrder = STATE.habitOrder || STATE.habits.map(h=>h.id);
+  const ordered = habitOrder.map(id=>STATE.habits.find(h=>h.id===id)).filter(Boolean);
+
+  let html = `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+    <button onclick="setWeekOffset(${weekOffset-1})" style="background:#ffffff10;border:none;border-radius:8px;padding:5px 14px;color:#aaa;font-size:13px">‹</button>
+    <div style="font-size:12px;color:${weekOffset===0?'#7ec8a0':'#aaa'};font-weight:700">${weekOffset===0?'今週':weekDates[0].getMonth()+1+'/'+weekDates[0].getDate()+'週'}</div>
+    <button onclick="setWeekOffset(${Math.min(0,weekOffset+1)})" style="background:${weekOffset<0?'#ffffff10':'#ffffff05'};border:none;border-radius:8px;padding:5px 14px;color:${weekOffset<0?'#aaa':'#333'};font-size:13px">›</button>
+  </div>`;
+
+  // Day headers
+  html += `<div style="display:grid;grid-template-columns:86px repeat(7,1fr);gap:3px;margin-bottom:4px">
+    <div></div>
+    ${weekDates.map(d=>{
+      const k=toKey(d),isT=k===today,isFut=k>today;
+      return `<div style="text-align:center">
+        <div style="font-size:9px;color:${isT?'#7ec8a0':isFut?'#2a2a3a':'#555'};font-weight:${isT?800:400}">${DAY_LABELS[d.getDay()]}</div>
+        <div style="font-size:9px;color:${isT?'#7ec8a0':isFut?'#2a2a3a':'#444'}">${d.getDate()}</div>
+      </div>`;
+    }).join('')}
+  </div>`;
+
+  // Rows
+  ordered.forEach((h,idx)=>{
+    const {done,target} = h.type==='weekly' ? weekStats(h,weekDates) : {done:0,target:0};
+    html += `<div style="display:grid;grid-template-columns:86px repeat(7,1fr);gap:3px;margin-bottom:4px">
+      <div style="display:flex;align-items:center;gap:3px;background:#ffffff08;border-radius:10px;padding:5px 5px;border-left:2px solid ${h.type==='weekly'?'#e8a838':'#8ecae6'}">
+        <div style="display:flex;flex-direction:column;gap:1px">
+          <button onclick="reorderHabit(${idx},${idx-1})" ${idx===0?'disabled':''} style="background:none;border:none;color:${idx===0?'#2a2a3a':'#666'};font-size:9px;padding:1px 3px;line-height:1">▲</button>
+          <button onclick="reorderHabit(${idx},${idx+1})" ${idx===ordered.length-1?'disabled':''} style="background:none;border:none;color:${idx===ordered.length-1?'#2a2a3a':'#666'};font-size:9px;padding:1px 3px;line-height:1">▼</button>
+        </div>
+        <span style="font-size:14px">${h.icon}</span>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:9px;color:#ccc;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${h.name}</div>
+          ${h.type==='weekly'?`<div style="font-size:8px;color:${done>=target?'#5ba85a':'#e8a838'}">${done}/${target}回</div>`:''}
+        </div>
+      </div>
+      ${weekDates.map(d=>{
+        const key=toKey(d),isFut=key>today;
+        const val=STATE.logs[key]?.[h.id]??null;
+        const cheat=isCheat(h,d);
+        const bg=val===true?(cheat?'#c8882288':'#5ba85a88'):val===false?'#e74c3c66':isFut?'#ffffff03':'#ffffff0a';
+        const icon=val===true?'✓':val===false?'✗':cheat&&!isFut?'·':'';
+        const iconColor=val===true?'#fff':val===false?'#ff8888':'#444';
+        return `<div onclick="${isFut?'':(`logHabit('${key}','${h.id}','${h.type}')`)}" style="height:34px;border-radius:7px;background:${bg};display:flex;align-items:center;justify-content:center;font-size:11px;color:${iconColor};cursor:${isFut?'default':'pointer'};border:${key===today?'1px solid #7ec8a044':'1px solid transparent'};transition:background 0.12s;user-select:none">${icon}</div>`;
+      }).join('')}
+    </div>`;
+  });
+
+  html += `<div style="margin-top:20px;padding-bottom:8px">
+    <button onclick="exportData()" style="width:100%;padding:14px 0;border-radius:14px;border:1px solid #7ec8a033;background:linear-gradient(135deg,#1a3a2a,#1a2a3a);color:#7ec8a0;font-weight:800;font-size:13px;cursor:pointer;letter-spacing:1px">💾 データを保存</button>
+    <div style="font-size:10px;color:#333;text-align:center;margin-top:6px">iPhoneのメモアプリなどに保存してください</div>
+  </div>`;
+
+  return html;
+}
+
+// ─── Weight Tab ───────────────────────────────────────────────────────────────
+function renderWeightTab() {
+  const GOAL = 63;
+  const last = STATE.weights.slice(-21);
+
+  let chartHtml = '';
+  if (last.length > 1) {
+    const vals = last.map(d=>d.value);
+    const mn = Math.min(...vals,GOAL)-1, mx = Math.max(...vals,GOAL)+1, rng = mx-mn||1;
+    const W=300,H=80,px=8,py=8;
+    const cx=i=>px+(i/(last.length-1))*(W-px*2);
+    const cy=v=>H-py-((v-mn)/rng)*(H-py*2);
+    const path=last.map((d,i)=>`${i===0?'M':'L'}${cx(i).toFixed(1)},${cy(d.value).toFixed(1)}`).join(' ');
+    const goalY=cy(GOAL).toFixed(1);
+    const dots=last.map((d,i)=>`<circle cx="${cx(i).toFixed(1)}" cy="${cy(d.value).toFixed(1)}" r="3.5" fill="${d.value<=GOAL?'#5ba85a':'#e8a838'}" stroke="#090912" stroke-width="1.5"/>`).join('');
+    chartHtml = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:80px">
+      <line x1="${px}" y1="${goalY}" x2="${W-px}" y2="${goalY}" stroke="#5ba85a55" stroke-dasharray="5 3" stroke-width="1.5"/>
+      <path d="${path}" fill="none" stroke="#8ecae6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+      ${dots}
+    </svg>`;
+  }
+
+  const latest = last.length>0 ? last[last.length-1].value : null;
+
+  return `<div class="card">
+    <div style="font-size:10px;color:#555;letter-spacing:1px;margin-bottom:10px">今日の体重</div>
+    <div style="display:flex;gap:8px">
+      <input id="weight-input" type="number" step="0.1" placeholder="kg" class="inp" style="flex:1" onkeydown="if(event.key==='Enter')addWeight()">
+      <button onclick="addWeight()" style="padding:10px 18px;border-radius:12px;border:none;background:linear-gradient(135deg,#5ba85a,#7ec8a0);color:#fff;font-weight:700;font-size:13px">記録</button>
+    </div>
+  </div>
+  ${last.length>1?`<div class="card">
+    <div style="display:flex;justify-content:space-between;margin-bottom:8px">
+      <div style="font-size:10px;color:#555">体重推移</div>
+      <div style="font-size:10px;color:#555">目標 <b style="color:#5ba85a">${GOAL}kg</b></div>
+    </div>
+    ${chartHtml}
+    <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:11px">
+      <span style="color:#666">最新: <b style="color:#eee">${latest}kg</b></span>
+      <span style="color:${latest<=GOAL?'#5ba85a':'#e8a838'};font-weight:700">目標差: ${(latest-GOAL).toFixed(1)}kg</span>
+    </div>
+  </div>`:''}`;
+}
+
+// ─── Settings Tab ─────────────────────────────────────────────────────────────
+function renderSettingsTab() {
+  const habitOrder = STATE.habitOrder || STATE.habits.map(h=>h.id);
+  const ordered = habitOrder.map(id=>STATE.habits.find(h=>h.id===id)).filter(Boolean);
+
+  return `<div>
+    <div style="font-size:10px;color:#555;letter-spacing:1px;margin-bottom:12px">▲▼ で並び替え・タップで編集</div>
+    ${ordered.map((h,idx)=>`<div style="background:#ffffff09;border-radius:16px;padding:14px;border:1px solid #ffffff0c;border-left:3px solid ${h.type==='weekly'?'#e8a838':'#8ecae6'};display:flex;align-items:center;gap:10px;margin-bottom:8px">
+      <div style="display:flex;flex-direction:column;gap:2px">
+        <button onclick="reorderHabit(${idx},${idx-1})" ${idx===0?'disabled':''} style="background:none;border:none;color:${idx===0?'#2a2a3a':'#888'};font-size:12px;padding:2px 5px;line-height:1">▲</button>
+        <button onclick="reorderHabit(${idx},${idx+1})" ${idx===ordered.length-1?'disabled':''} style="background:none;border:none;color:${idx===ordered.length-1?'#2a2a3a':'#888'};font-size:12px;padding:2px 5px;line-height:1">▼</button>
+      </div>
+      <span style="font-size:20px">${h.icon}</span>
+      <div style="flex:1" onclick="openEditHabit('${h.id}')">
+        <div style="font-size:13px;font-weight:600;color:#eee">${h.name}</div>
+        <div style="font-size:10px;color:#555;margin-top:2px">${h.type==='weekly'?`週${h.targetCount}回`:'毎日'} · +${h.goodPts}pt · ${h.badPts}pt · ボーナス+${h.bonusPts||0}pt${(h.cheatDows||[]).length>0?' · '+h.cheatDows.map(d=>DAY_LABELS[d]).join('')+'チート':''}</div>
+      </div>
+      <span style="color:#444;font-size:14px" onclick="openEditHabit('${h.id}')">›</span>
+    </div>`).join('')}
+    <button onclick="openNewHabit()" style="width:100%;padding:12px 0;border-radius:12px;border:1px dashed #7ec8a033;background:transparent;color:#7ec8a0;font-weight:700;font-size:13px;margin-top:4px">＋ 習慣を追加</button>
+
+    <div style="margin-top:24px;padding-top:16px;border-top:1px solid #ffffff0c">
+      <div style="font-size:10px;color:#555;letter-spacing:1px;margin-bottom:10px">データ管理</div>
+      <button onclick="exportData()" style="width:100%;padding:12px 0;border-radius:12px;border:1px solid #7ec8a033;background:#1a3a2a;color:#7ec8a0;font-weight:700;font-size:13px;margin-bottom:8px">💾 データをエクスポート</button>
+      <button onclick="openImport()" style="width:100%;padding:12px 0;border-radius:12px;border:1px solid #8ecae633;background:#1a2a3a;color:#8ecae6;font-weight:700;font-size:13px">📥 データをインポート</button>
+    </div>
+  </div>`;
+}
+
+// ─── Habit Editor ─────────────────────────────────────────────────────────────
+let editForm = {};
+
+function renderHabitEditor() {
+  const f = editForm;
+  const isNew = editingHabit === 'new';
+  return `<div onclick="if(event.target===this)closeEditor()" style="position:fixed;inset:0;background:#000000e0;z-index:300;display:flex;align-items:flex-end;justify-content:center">
+    <div style="background:#12121e;border-radius:20px 20px 0 0;padding:22px;width:100%;max-width:430px;max-height:88vh;overflow-y:auto">
+      <div style="font-size:15px;font-weight:800;color:#eee;margin-bottom:18px">${isNew?'習慣を追加':'習慣を編集'}</div>
+
+      <div style="margin-bottom:13px">
+        <div style="font-size:9px;color:#555;letter-spacing:1.5px;margin-bottom:5px;text-transform:uppercase">アイコン・名前</div>
+        <div style="display:flex;gap:8px">
+          <input id="ef-icon" value="${f.icon||'⭐'}" class="inp" style="width:48px;text-align:center;font-size:20px;padding:8px 4px">
+          <input id="ef-name" value="${f.name||''}" placeholder="習慣名" class="inp" style="flex:1">
+        </div>
+      </div>
+
+      <div style="margin-bottom:13px">
+        <div style="font-size:9px;color:#555;letter-spacing:1.5px;margin-bottom:5px;text-transform:uppercase">タイプ</div>
+        <select id="ef-type" class="inp" onchange="onEditorTypeChange()">
+          <option value="daily" ${f.type==='daily'?'selected':''}>毎日（達成/未達を記録）</option>
+          <option value="weekly" ${f.type==='weekly'?'selected':''}>週N回（記録した日だけカウント）</option>
+        </select>
+      </div>
+
+      <div id="ef-weekly-section" style="${f.type==='weekly'?'':'display:none'}margin-bottom:13px">
+        <div style="font-size:9px;color:#555;letter-spacing:1.5px;margin-bottom:5px;text-transform:uppercase">週の目標回数</div>
+        <select id="ef-target" class="inp" style="width:110px">
+          ${[1,2,3,4,5,6,7].map(n=>`<option value="${n}" ${(f.targetCount||2)===n?'selected':''}>週${n}回</option>`).join('')}
+        </select>
+      </div>
+
+      <div id="ef-daily-section" style="${f.type==='daily'?'':'display:none'}">
+        <div style="margin-bottom:13px">
+          <div style="font-size:9px;color:#555;letter-spacing:1.5px;margin-bottom:5px;text-transform:uppercase">達成ラベル</div>
+          <input id="ef-good-label" value="${f.goodLabel||'やった'}" class="inp">
+        </div>
+        <div style="margin-bottom:13px">
+          <div style="font-size:9px;color:#555;letter-spacing:1.5px;margin-bottom:5px;text-transform:uppercase">未達ラベル</div>
+          <input id="ef-bad-label" value="${f.badLabel||'サボった'}" class="inp">
+        </div>
+      </div>
+
+      <div style="margin-bottom:13px">
+        <div style="font-size:9px;color:#555;letter-spacing:1.5px;margin-bottom:5px;text-transform:uppercase">チートデイ（ペナルティなし）</div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          ${DAY_LABELS.map((l,i)=>`<button onclick="toggleCheatDay(${i})" id="ef-cheat-${i}" style="width:34px;height:34px;border-radius:50%;border:none;background:${(f.cheatDows||[]).includes(i)?'#e8a838':'#ffffff12'};color:${(f.cheatDows||[]).includes(i)?'#fff':'#666'};font-size:11px;font-weight:700">${l}</button>`).join('')}
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:13px">
+        <div>
+          <div style="font-size:9px;color:#555;letter-spacing:1.5px;margin-bottom:5px;text-transform:uppercase">${f.type==='weekly'?'1回あたりpt':'達成pt'}</div>
+          <input id="ef-good-pts" type="number" value="${f.goodPts||5}" class="inp">
+        </div>
+        <div>
+          <div style="font-size:9px;color:#555;letter-spacing:1.5px;margin-bottom:5px;text-transform:uppercase">未達ペナルティ</div>
+          <input id="ef-bad-pts" type="number" value="${f.badPts||-5}" class="inp">
+        </div>
+        <div>
+          <div style="font-size:9px;color:#555;letter-spacing:1.5px;margin-bottom:5px;text-transform:uppercase">超過ボーナス</div>
+          <input id="ef-bonus-pts" type="number" value="${f.bonusPts||0}" class="inp">
+        </div>
+      </div>
+
+      <div style="margin-bottom:13px">
+        <div style="font-size:9px;color:#555;letter-spacing:1.5px;margin-bottom:5px;text-transform:uppercase">メモ（任意）</div>
+        <input id="ef-note" value="${f.note||''}" placeholder="説明やコツなど" class="inp">
+      </div>
+
+      <div style="display:flex;gap:8px;margin-top:18px">
+        <button onclick="closeEditor()" style="flex:1;padding:11px 0;border-radius:12px;border:none;background:#ffffff14;color:#aaa;font-weight:700;font-size:13px">戻る</button>
+        ${!isNew?`<button onclick="deleteHabit('${f.id}')" style="padding:11px 16px;border-radius:12px;border:none;background:#e74c3c22;color:#e74c3c;font-weight:700;font-size:13px">削除</button>`:''}
+        <button onclick="saveHabit()" style="flex:2;padding:11px 0;border-radius:12px;border:none;background:linear-gradient(135deg,#5ba85a,#7ec8a0);color:#fff;font-weight:700;font-size:13px">保存</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ─── Export/Import Modal ──────────────────────────────────────────────────────
+let showExportModal = false;
+let exportText = '';
+
+function renderExportModal() {
+  if (!showExportModal) return '';
+  return `<div onclick="if(event.target===this)closeExport()" style="position:fixed;inset:0;background:#000000ee;z-index:500;display:flex;align-items:flex-end;justify-content:center">
+    <div style="background:#12121e;border-radius:20px 20px 0 0;padding:22px;width:100%;max-width:430px;max-height:80vh;overflow-y:auto">
+      <div style="font-size:14px;font-weight:800;color:#eee;margin-bottom:4px">💾 データのバックアップ</div>
+      <div style="font-size:11px;color:#666;margin-bottom:14px;line-height:1.6">このテキストをiPhoneのメモアプリなどにコピーして保存してください。次回このボタンから復元できます。</div>
+      <textarea id="export-text" style="width:100%;height:120px;background:#ffffff0d;border:1px solid #ffffff18;border-radius:10px;padding:10px;color:#eee;font-size:10px;outline:none;resize:none;font-family:monospace">${exportText}</textarea>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button onclick="copyExport()" style="flex:1;padding:11px 0;border-radius:12px;border:none;background:linear-gradient(135deg,#5ba85a,#7ec8a0);color:#fff;font-weight:700;font-size:13px">📋 コピー</button>
+        <button onclick="importFromText()" style="flex:1;padding:11px 0;border-radius:12px;border:1px solid #8ecae633;background:#1a2a3a;color:#8ecae6;font-weight:700;font-size:13px">📥 復元する</button>
+      </div>
+      <button onclick="closeExport()" style="width:100%;margin-top:8px;padding:10px 0;border-radius:12px;border:none;background:#ffffff10;color:#888;font-weight:700;font-size:12px">閉じる</button>
+    </div>
+  </div>`;
+}
+
+// ─── Event handlers ───────────────────────────────────────────────────────────
+function bindEvents() {
+  // Re-attach export modal if open
+  if (showExportModal) {
+    document.getElementById('app').insertAdjacentHTML('beforeend', renderExportModal());
+  }
+}
+
+window.setTab = function(tab) { currentTab=tab; render(); };
+window.setWeekOffset = function(o) { weekOffset=o; render(); };
+
+window.logHabit = function(dateKey, habitId, type) {
+  const habit = STATE.habits.find(h=>h.id===habitId);
+  if (!habit) return;
+  const dateObj = new Date(dateKey+'T12:00:00');
+  const cheat = isCheat(habit, dateObj);
+  const prevVal = STATE.logs[dateKey]?.[habitId]??null;
+
+  let newVal;
+  if (type==='daily') {
+    newVal = prevVal===true ? false : prevVal===false ? null : true;
+  } else {
+    newVal = prevVal===true ? null : true;
+  }
+
+  let delta = 0;
+  if (habit.type==='daily') {
+    if (prevVal===true) delta -= habit.goodPts;
+    if (prevVal===false && !cheat) delta -= habit.badPts;
+    if (newVal===true) delta += habit.goodPts;
+    if (newVal===false && !cheat) delta += habit.badPts;
+  }
+  if (habit.type==='weekly') {
+    if (prevVal===true && newVal===null) delta -= habit.goodPts;
+    if (prevVal!==true && newVal===true) delta += habit.goodPts;
+  }
+
+  if (!STATE.logs[dateKey]) STATE.logs[dateKey]={};
+  if (newVal===null) delete STATE.logs[dateKey][habitId];
+  else STATE.logs[dateKey][habitId] = newVal;
+
+  STATE.score = Math.max(0, STATE.score + delta);
+
+  const today = todayKey();
+  const yest = new Date(); yest.setDate(yest.getDate()-1);
+  const yKey = toKey(yest);
+  if (STATE.lastDay===yKey) STATE.streak++;
+  else if (STATE.lastDay!==today) STATE.streak=1;
+  STATE.lastDay = today;
+
+  saveState();
+  if (delta>0) showToast(`+${delta}pt ✨`, '#5ba85a');
+  else if (delta<0) showToast(`${delta}pt`, '#e74c3c');
+  render();
+};
+
+window.reorderHabit = function(from, to) {
+  const order = [...(STATE.habitOrder || STATE.habits.map(h=>h.id))];
+  if (to<0 || to>=order.length) return;
+  const [removed] = order.splice(from,1);
+  order.splice(to,0,removed);
+  STATE.habitOrder = order;
+  saveState();
+  render();
+};
+
+window.addWeight = function() {
+  const inp = document.getElementById('weight-input');
+  const v = parseFloat(inp.value);
+  if (isNaN(v)||v<40||v>200) return;
+  const today = todayKey();
+  STATE.weights = [...STATE.weights.filter(w=>w.date!==today),{date:today,value:v}].slice(-60);
+  saveState();
+  showToast(`${v}kg 記録 📊`, '#8ecae6');
+  render();
+};
+
+window.choosePath = function(path) {
+  STATE.chosenPath = path;
+  saveState();
+  showToast(path==='power'?'🔥 POWER路線を選択！':'⚡ WISDOM路線を選択！', '#9b59b6');
+  render();
+};
+
+window.promptEvolve = function() {
+  const nextStages = getNextStages(STATE.stageId, STATE.chosenPath).filter(s=>STATE.score>=s.minPts);
+  if (nextStages.length===1) doEvolve(nextStages[0].id);
+  else render(); // branch selection shown in pet card
+};
+
+window.doEvolve = function(nextId) {
+  STATE.stageId = nextId;
+  saveState();
+  const ns = EVOLUTION_TREE[nextId];
+  showToast(`✨ ${ns?.name}に進化！`, '#f0c040');
+  render();
+};
+
+window.openEditHabit = function(habitId) {
+  const h = STATE.habits.find(h=>h.id===habitId);
+  if (!h) return;
+  editingHabit = h;
+  editForm = {...h};
+  render();
+};
+
+window.openNewHabit = function() {
+  editingHabit = 'new';
+  editForm = {id:'h_'+Date.now(),name:'',icon:'⭐',type:'daily',targetCount:2,goodPts:5,badPts:-5,bonusPts:0,cheatDows:[],goodLabel:'やった',badLabel:'サボった',note:''};
+  render();
+};
+
+window.closeEditor = function() { editingHabit=null; render(); };
+
+window.onEditorTypeChange = function() {
+  const type = document.getElementById('ef-type').value;
+  document.getElementById('ef-weekly-section').style.display = type==='weekly'?'':'none';
+  document.getElementById('ef-daily-section').style.display = type==='daily'?'':'none';
+};
+
+window.toggleCheatDay = function(d) {
+  const arr = editForm.cheatDows||[];
+  editForm.cheatDows = arr.includes(d) ? arr.filter(x=>x!==d) : [...arr,d];
+  const btn = document.getElementById(`ef-cheat-${d}`);
+  if (btn) {
+    btn.style.background = editForm.cheatDows.includes(d)?'#e8a838':'#ffffff12';
+    btn.style.color = editForm.cheatDows.includes(d)?'#fff':'#666';
+  }
+};
+
+window.saveHabit = function() {
+  const name = document.getElementById('ef-name').value.trim();
+  if (!name) { showToast('名前を入力してください', '#e74c3c'); return; }
+  const form = {
+    ...editForm,
+    name, icon:document.getElementById('ef-icon').value,
+    type:document.getElementById('ef-type').value,
+    targetCount:parseInt(document.getElementById('ef-target').value)||2,
+    goodLabel:document.getElementById('ef-good-label')?.value||'やった',
+    badLabel:document.getElementById('ef-bad-label')?.value||'サボった',
+    goodPts:parseInt(document.getElementById('ef-good-pts').value)||5,
+    badPts:parseInt(document.getElementById('ef-bad-pts').value)||-5,
+    bonusPts:parseInt(document.getElementById('ef-bonus-pts').value)||0,
+    note:document.getElementById('ef-note').value,
+  };
+  const exists = STATE.habits.find(h=>h.id===form.id);
+  if (exists) {
+    STATE.habits = STATE.habits.map(h=>h.id===form.id?form:h);
+  } else {
+    STATE.habits.push(form);
+    STATE.habitOrder = [...(STATE.habitOrder||STATE.habits.map(h=>h.id)), form.id];
+  }
+  saveState();
+  editingHabit = null;
+  showToast('保存しました', '#7ec8a0');
+  render();
+};
+
+window.deleteHabit = function(id) {
+  if (!confirm('この習慣を削除しますか？')) return;
+  STATE.habits = STATE.habits.filter(h=>h.id!==id);
+  STATE.habitOrder = (STATE.habitOrder||[]).filter(x=>x!==id);
+  saveState();
+  editingHabit = null;
+  showToast('削除しました', '#e74c3c');
+  render();
+};
+
+window.exportData = function() {
+  exportText = JSON.stringify(STATE);
+  showExportModal = true;
+  render();
+  // Try clipboard
+  try { navigator.clipboard.writeText(exportText).then(()=>showToast('クリップボードにコピー済み！','#7ec8a0')); } catch(e){}
+};
+
+window.openImport = function() {
+  exportText = '';
+  showExportModal = true;
+  render();
+};
+
+window.closeExport = function() { showExportModal=false; render(); };
+
+window.copyExport = function() {
+  const el = document.getElementById('export-text');
+  try {
+    navigator.clipboard.writeText(el.value).then(()=>showToast('コピーしました！','#7ec8a0'));
+  } catch(e) {
+    el.select();
+    document.execCommand('copy');
+    showToast('コピーしました！','#7ec8a0');
+  }
+};
+
+window.importFromText = function() {
+  const el = document.getElementById('export-text');
+  const text = el.value.trim();
+  try {
+    const parsed = JSON.parse(text);
+    if (parsed && parsed.habits) {
+      STATE = {...defaultState(),...parsed,habitOrder:parsed.habitOrder||parsed.habits.map(h=>h.id)};
+      saveState();
+      showExportModal = false;
+      showToast('データを復元しました！','#5ba85a');
+      render();
+    } else { showToast('データが正しくありません','#e74c3c'); }
+  } catch(e) { showToast('データが正しくありません','#e74c3c'); }
+};
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+loadState();
+render();
+</script>
+</body>
+</html>
